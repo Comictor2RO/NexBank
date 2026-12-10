@@ -4,7 +4,7 @@ Handover notes for the `cards` module. Goal: if one backend developer is blocked
 
 - **Branch:** `feat/virtual-cards`
 - **Author:** mcecchel
-- **Status:** WORK IN PROGRESS. Persistence, number generation, encryption, public DTOs, service interface, mapper and card status transitions are implemented. Service implementation and REST controller are still TODO.
+- **Status:** WORK IN PROGRESS. Persistence, number generation, encryption, public DTOs, service interface, mapper and card status transitions are implemented and tested. Secure CVV generation, service implementation and REST controller are still TODO.
 - **Last updated:** 2026-12-10
 
 See also [accounts.md](accounts.md): a card belongs to an account.
@@ -40,9 +40,9 @@ Tests (under `src/test/java/com/nextbank/nexbankbackend/`):
 
 - `cards/internal/CardNumberGeneratorTest.java`: 6 unit tests.
 - `cards/internal/CardCryptoTest.java`: 8 unit tests.
-- `cards/internal/CardTest.java`: TODO, tests for domain status transitions.
+- `cards/internal/CardTest.java`: 8 unit tests for status transitions, invalid operations and initial values.
 
-The project test suite previously completed successfully with 26 tests. The status transition methods have since been added to `Card`; dedicated tests for them are still pending.
+The complete Maven test suite passes, including the new card status transition tests.
 
 ## 3. Technical decisions
 
@@ -98,8 +98,8 @@ Generate each with `openssl rand -base64 32`.
 
 ## 6. Next steps
 
-1. Add unit tests for `Card` status transitions, including invalid transitions and `updatedAt`.
-2. Implement secure CVV generation. The CVV must be a three-digit string (including possible leading zeroes), generated with `SecureRandom`, returned only once and never stored.
+1. Implement secure CVV generation with `SecureRandom`. The CVV must be a three-digit string (including possible leading zeroes), returned only once and never stored.
+2. Add unit tests for `CardSecurityCodeGenerator`.
 3. Implement `CardServiceImpl`: create, list, details, block, unblock and cancel. Resolve the account through `AccountService.findByOwnerUserId(ownerUserId)` and use the returned account ID. Enforce ownership with `findByIdAndAccountId`.
 4. Implement safe duplicate-PAN retry handling, ensuring each failed persistence attempt is isolated in its own transaction.
 5. Add service tests: successful creation, missing account, invalid state transitions, ownership checks and duplicate handling.
