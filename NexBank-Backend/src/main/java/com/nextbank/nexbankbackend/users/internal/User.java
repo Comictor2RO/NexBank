@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -65,4 +66,27 @@ public class User {
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
     }
+
+    public void registerFailedLogin(){
+        if(lockedUntil != null && !isLocked()){
+            failedLoginAttempts = 0;
+            lockedUntil = null;
+        }
+        failedLoginAttempts++;
+        updatedAt = Instant.now();
+        if(failedLoginAttempts >= 5){
+            lockedUntil = Instant.now().plus(15, ChronoUnit.MINUTES);
+        }
+    }
+
+    public void resetFailedLogins(){
+        failedLoginAttempts = 0;
+        updatedAt = Instant.now();
+        lockedUntil = null;
+    }
+
+    public boolean isLocked(){
+        return lockedUntil != null && lockedUntil.isAfter(Instant.now());
+    }
+
 }
