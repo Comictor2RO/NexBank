@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,6 +72,16 @@ public class UserServiceImpl implements UserService  {
 
         String lowerUsername = username.toLowerCase().trim();
         return userRepository.existsByUsername(lowerUsername);
+    }
+
+    @Override
+    public UserDto updateUser(UUID id, String username, String firstName, String lastName, String phone, LocalDate dateOfBirth) {
+
+    }
+
+    @Override
+    public void deleteUser(UUID id) {
+
     }
 
     @Override
