@@ -1,6 +1,6 @@
--- Bank accounts. One account per user, created at registration.
--- owner_user_id references the user id owned by the auth/users module.
--- No foreign key on purpose: modules do not share tables (see BACKEND_ARCHITECTURE.md).
+-- Conti bancari. Un conto per utente, creato durante la registrazione.
+-- owner_user_id fa riferimento all'ID utente gestito dal modulo auth/users.
+-- Non viene creata una chiave esterna perché i moduli non condividono le tabelle (vedi BACKEND_ARCHITECTURE.md).
 
 CREATE TABLE accounts (
 	id				UUID						PRIMARY KEY,

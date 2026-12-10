@@ -15,12 +15,12 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Reads "Authorization: Bearer <token>", and if the access token is valid puts the user in the
- * SecurityContext. It never rejects a request itself: without authentication the request simply
- * continues unauthenticated and the rules in {@link SecurityConfig} answer with 401.
+ * Legge "Authorization: Bearer <token>" e, se il token di accesso è valido, inserisce l'utente nel
+ * SecurityContext. Non rifiuta mai direttamente una richiesta: senza autenticazione, la richiesta
+ * prosegue non autenticata e le regole in {@link SecurityConfig} rispondono con 401.
  *
- * Deliberately not a Spring bean: a Filter bean would also be registered in the servlet container
- * outside the security chain. {@link SecurityConfig} creates it explicitly.
+ * Non è intenzionalmente un bean Spring: un bean Filter verrebbe registrato anche nel contenitore
+ * servlet, al di fuori della catena di sicurezza. {@link SecurityConfig} lo crea esplicitamente.
  */
 public class JwtAuthFilter extends OncePerRequestFilter {
 
@@ -48,7 +48,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         List<GrantedAuthority> authorities = JwtService.rolesOf(claims).stream()
                 .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role))
                 .toList();
-        // principal = user id (the token subject); credentials are not needed after validation
+        // principal = ID utente (il subject del token); dopo la convalida non servono le credenziali.
         var authentication = new UsernamePasswordAuthenticationToken(claims.getSubject(), null, authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }

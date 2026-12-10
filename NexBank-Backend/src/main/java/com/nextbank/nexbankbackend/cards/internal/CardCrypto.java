@@ -15,8 +15,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 
-// Encrypts card numbers (AES-256-GCM) and computes their fingerprint (HMAC-SHA-256).
-// Keys come from configuration (environment variables), never from the database.
+// Cifra i numeri delle carte (AES-256-GCM) e ne calcola l'impronta digitale (HMAC-SHA-256).
+// Le chiavi provengono dalla configurazione (variabili d'ambiente), mai dal database.
 @Component
 class CardCrypto {
 
@@ -40,7 +40,7 @@ class CardCrypto {
 		this.hmacKey = new SecretKeySpec(hmac, "HmacSHA256");
 	}
 
-	// Returns Base64(iv + ciphertext + tag). A fresh random IV is used on every call
+	// Restituisce Base64(iv + testo cifrato + tag). A ogni chiamata viene usato un nuovo IV casuale.
 	String encrypt(String plaintext) {
 		try {
 			byte[] iv = new byte[IV_LENGTH];
@@ -55,7 +55,7 @@ class CardCrypto {
 		}
 	}
 
-	// Fails if the data was modified or encrypted with a different key
+	// Fallisce se i dati sono stati modificati o cifrati con una chiave diversa.
 	String decrypt(String encoded) {
 		try {
 			byte[] in = Base64.getDecoder().decode(encoded);
@@ -68,7 +68,7 @@ class CardCrypto {
 		}
 	}
 
-	// Deterministic 64-character hex fingerprint, used for the UNIQUE constraint
+	// Impronta deterministica di 64 caratteri esadecimali, usata dal vincolo UNIQUE.
 	String fingerprint(String pan) {
 		try {
 			Mac mac = Mac.getInstance("HmacSHA256");

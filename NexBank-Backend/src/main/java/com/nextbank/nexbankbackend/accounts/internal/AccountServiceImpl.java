@@ -29,7 +29,7 @@ class AccountServiceImpl implements AccountService {
 			Account account = accountRepository.saveAndFlush(new Account(ownerUserId));
 			return accountMapper.toDto(account);
 		} catch (DataIntegrityViolationException e) {
-			// Two concurrent requests passed the exists check: the UNIQUE constraint caught the second.
+			// Due richieste simultanee hanno superato il controllo di esistenza: il vincolo UNIQUE ha intercettato la seconda.
 			throw new ConflictException("User already has an account");
 		}
 	}

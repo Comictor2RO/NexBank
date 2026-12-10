@@ -3,8 +3,8 @@ package com.nextbank.nexbankbackend.cards.internal;
 import org.springframework.stereotype.Component;
 import java.security.SecureRandom;
 
-// Generates 16-digit card numbers: a fixed NexBank prefix, random digits and a Luhn check digit.
-// The prefix is reserved to the simulation so a generated number cannot match a real card.
+// Genera numeri di carta a 16 cifre: un prefisso NexBank fisso, cifre casuali e una cifra di controllo Luhn.
+// Il prefisso è riservato alla simulazione, così il numero generato non può corrispondere a una carta reale.
 @Component
 class CardNumberGenerator {
 
@@ -23,13 +23,13 @@ class CardNumberGenerator {
 		return (number.toString());
 	}
 
-	// Check digit to append to a payload (the number without its last digit)
+	// Cifra di controllo da aggiungere alla sequenza di cifre (il numero senza l'ultima cifra).
 	static int luhnCheckDigit(CharSequence payload) {
 		int sum = luhnSum(payload, true);
 		return ((10 - sum % 10) % 10);
 	}
 
-	// True if the full number (check digit included) passes the Luhn check
+	// Indica se il numero completo, inclusa la cifra di controllo, supera il controllo Luhn.
 	static boolean isValid(String number) {
 		if (number == null || number.isEmpty() || !number.chars().allMatch(Character::isDigit)) {
 			return (false);

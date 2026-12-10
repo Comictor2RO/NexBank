@@ -43,7 +43,7 @@ class CardNumberGeneratorTest {
 
 	@Test
 	void luhnCheckDigit_matchesKnownExample() {
-		// Classic Luhn example: payload 7992739871 -> full number 79927398713
+		// Esempio classico di Luhn: sequenza 7992739871 -> numero completo 79927398713.
 		assertEquals(3, CardNumberGenerator.luhnCheckDigit("7992739871"));
 	}
 

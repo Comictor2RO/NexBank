@@ -1,10 +1,10 @@
--- Virtual cards. Each card belongs to one account and has its own currency and balance.
--- account_id references the accounts module by ID only: no foreign key on purpose,
--- modules do not share tables (see BACKEND_ARCHITECTURE.md).
--- The full card number is never stored in clear: pan_encrypted holds the encrypted PAN,
--- pan_fingerprint an HMAC used to guarantee uniqueness. The CVV is never stored.
+-- Carte virtuali. Ogni carta appartiene a un conto e ha valuta e saldo propri.
+-- account_id fa riferimento al modulo accounts solo tramite ID: non viene creata una chiave esterna,
+-- perché i moduli non condividono le tabelle (vedi BACKEND_ARCHITECTURE.md).
+-- Il numero completo della carta non viene mai memorizzato in chiaro: pan_encrypted contiene il PAN cifrato,
+-- pan_fingerprint è un HMAC usato per garantirne l'unicità. Il CVV non viene mai memorizzato.
 
--- VARCHAR(3) e non CHAR perche' Hibernate in modalità validate può rifiutare CHAR quando l'Entity usa String
+-- VARCHAR(3) invece di CHAR perché Hibernate, in modalità validate, può rifiutare CHAR quando l'entità usa String.
 CREATE TABLE cards (
 	id					UUID						PRIMARY KEY,
 	account_id			UUID						NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE cards (
 	created_at			TIMESTAMP WITH TIME ZONE	NOT NULL,
 	updated_at			TIMESTAMP WITH TIME ZONE	NOT NULL,
 	version				BIGINT						NOT NULL,
-	-- rete di sicurezza. Anche se un bug in Java prova a portare il saldo sotto zero, il DB rifiuta l'operazione
+	-- Rete di sicurezza: se un errore in Java prova a portare il saldo sotto zero, il database rifiuta l'operazione.
 	CONSTRAINT cards_balance_non_negative CHECK (balance >= 0)
 );
 

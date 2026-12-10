@@ -1,6 +1,6 @@
--- Spring Modulith event publication registry (spring-modulith-starter-jpa).
--- Entities: DefaultJpaEventPublication -> event_publication,
---           ArchivedJpaEventPublication -> event_publication_archive.
+-- Registro di pubblicazione degli eventi di Spring Modulith (spring-modulith-starter-jpa).
+-- Entità: DefaultJpaEventPublication -> event_publication,
+--         ArchivedJpaEventPublication -> event_publication_archive.
 
 CREATE TABLE event_publication (
     id                     UUID                     PRIMARY KEY,
