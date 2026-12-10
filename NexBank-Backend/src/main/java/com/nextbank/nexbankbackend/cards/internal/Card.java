@@ -70,7 +70,7 @@ class Card {
 	@Version
 	private Long version;
 
-	Card(UUID accountId, SupportedCurrency currency, String panEncrypted, String panFingerprint,
+		Card(UUID accountId, SupportedCurrency currency, String panEncrypted, String panFingerprint,
 		 String lastFour, short expirationMonth, short expirationYear,
 		 String cardholderName, String nickname) {
 		this.id = UUID.randomUUID();
@@ -87,5 +87,29 @@ class Card {
 		this.status = CardStatus.ACTIVE;
 		this.createdAt = Instant.now();
 		this.updatedAt = this.createdAt;
+	}
+
+	void block() {
+		if (status != CardStatus.ACTIVE) {
+			throw new IllegalStateException("Only active cards can be blocked");
+		}
+		status = CardStatus.BLOCKED;
+		updatedAt = Instant.now();
+	}
+
+	void unblock() {
+		if (status != CardStatus.BLOCKED) {
+			throw new IllegalStateException("Only blocked cards can be unblocked");
+		}
+		status = CardStatus.ACTIVE;
+		updatedAt = Instant.now();
+	}
+
+	void cancel() {
+		if (status != CardStatus.ACTIVE && status != CardStatus.BLOCKED) {
+			throw new IllegalStateException("Only active or blocked cards can be cancelled");
+		}
+		status = CardStatus.CANCELLED;
+		updatedAt = Instant.now();
 	}
 }
