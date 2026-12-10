@@ -4,8 +4,8 @@ Handover notes for the `cards` module. Goal: if one backend developer is blocked
 
 - **Branch:** `feat/virtual-cards`
 - **Author:** mcecchel
-- **Status:** WORK IN PROGRESS. Persistence, number generation and encryption are done and tested. Service, DTOs, mapper and REST controller are not built yet.
-- **Last updated:** 2026-12-09
+- **Status:** WORK IN PROGRESS. Persistence, number generation, encryption, public DTOs, service interface, mapper and card status transitions are implemented. Service implementation and REST controller are still TODO.
+- **Last updated:** 2026-12-10
 
 See also [accounts.md](accounts.md): a card belongs to an account.
 
@@ -22,34 +22,51 @@ Paths are relative to `src/main/java/com/nextbank/nexbankbackend/` unless noted.
 | File | Visibility | Purpose | State |
 |---|---|---|---|
 | `cards/SupportedCurrency.java` | public | Enum of allowed currencies | done |
-| `cards/internal/CardStatus.java` | private | `ACTIVE`, `BLOCKED`, `EXPIRED`, `CANCELLED` | done |
-| `cards/internal/Card.java` | private | JPA entity, table `cards` | done |
-| `cards/internal/CardRepository.java` | private | Spring Data JPA repository | done |
-| `cards/internal/CardNumberGenerator.java` | private | 16-digit number with Luhn check digit | done |
-| `cards/internal/CardCrypto.java` | private | AES-GCM encryption and HMAC fingerprint | done |
+| `cards/CardDto.java` | public | Public representation of a card | done |
+| `cards/CardCreatedDto.java` | public | Creation response, including the one-time PAN and CVV | done |
+| `cards/CreateCardRequest.java` | public | Card creation request with validation | done |
+| `cards/CardService.java` | public | Public service API | done |
+| `cards/internal/CardStatus.java` | package-private | `ACTIVE`, `BLOCKED`, `EXPIRED`, `CANCELLED` | done |
+| `cards/internal/Card.java` | package-private | JPA entity, table `cards`, domain status transitions | done |
+| `cards/internal/CardRepository.java` | package-private | Spring Data JPA repository | done |
+| `cards/internal/CardMapper.java` | package-private | MapStruct entity-to-DTO mapper | done |
+| `cards/internal/CardNumberGenerator.java` | package-private | 16-digit number with Luhn check digit | done |
+| `cards/internal/CardCrypto.java` | package-private | AES-GCM encryption and HMAC fingerprint | done |
+| `cards/internal/CardServiceImpl.java` | package-private | Business logic implementation | TODO |
+| `cards/internal/CardController.java` | package-private | REST endpoints | TODO |
 | `resources/db/migration/V2__cards_create_cards.sql` | - | Creates the `cards` table | done |
-| `CardService`, `CardDto`, `CardMapper`, `CardServiceImpl`, `CardController` | - | Business logic and REST API | TODO |
 
 Tests (under `src/test/java/com/nextbank/nexbankbackend/`):
 
-- `cards/internal/CardNumberGeneratorTest.java`: 6 unit tests
-- `cards/internal/CardCryptoTest.java`: 8 unit tests
+- `cards/internal/CardNumberGeneratorTest.java`: 6 unit tests.
+- `cards/internal/CardCryptoTest.java`: 8 unit tests.
+- `cards/internal/CardTest.java`: TODO, tests for domain status transitions.
+
+The project test suite previously completed successfully with 26 tests. The status transition methods have since been added to `Card`; dedicated tests for them are still pending.
 
 ## 3. Technical decisions
 
 1. **Balance and currency live on the card, not on the account.** `balance` is `NUMERIC(19,4)` in the database and `BigDecimal` in Java. New cards start at zero. A `CHECK (balance >= 0)` constraint is the last line of defence against a negative balance.
 2. **Currencies are a closed list in code.** `SupportedCurrency` enum. The column is a plain `VARCHAR(3)` with no database constraint, so adding a currency is a one-line code change with no migration.
-3. **No foreign key to accounts.** `account_id` is just an ID (module rule: no shared tables). The module checks ownership through the account module's public API.
+3. **No foreign key to accounts.** `account_id` is just an ID (module rule: no shared tables). The module checks ownership through the account module's public API, `AccountService`.
 4. **Card number format.** 16 digits: the reserved prefix `999999`, nine random digits from `SecureRandom`, and a Luhn check digit. The prefix is one constant (`CardNumberGenerator.PREFIX`) so it can change in one place. It is not a prefix of any known card network, so a generated number should not match a real card. Luhn validity alone does not make a number fake, which is why the prefix matters.
 5. **The full number is never stored in clear.** It is encrypted with AES-256-GCM (`pan_encrypted`): a random 12-byte IV per call, stored in front of the ciphertext, Base64 encoded. GCM also detects tampering.
 6. **Uniqueness without the clear number.** `pan_fingerprint` is an HMAC-SHA-256 of the number (64 hex characters) with a separate secret key, protected by a `UNIQUE` constraint. The constraint is the real guarantee against duplicates under concurrency, not a Java check.
 7. **Two separate secret keys.** One for encryption, one for the HMAC. If one leaks, the other still holds.
-8. **The CVV is never stored.** It will be generated at creation and returned once.
+8. **The CVV is never stored.** It must be generated at creation and returned once only. It must never be logged or persisted.
 9. **Logical deletion.** A cancelled card moves to `CANCELLED` and stays in the database, so transaction history remains valid.
 10. **Ownership is enforced in the query.** Services must look a card up with `findByIdAndAccountId`, never by ID alone. If the card is not the caller's, the result is empty and the API answers 404.
 11. **Optimistic locking.** `@Version` on the entity.
 12. **Immutable columns.** Number, expiry, cardholder, currency and account are `updatable = false`. Only `balance`, `nickname`, `status` and `updatedAt` can change. `balance` has no setter: it will change only through domain methods.
-13. **Entities and helpers are package-private.** Only `SupportedCurrency` (and later `CardService` and `CardDto`) is public.
+13. **Status transitions are encapsulated in the entity.** `Card` exposes package-private `block()`, `unblock()` and `cancel()` methods. Allowed transitions:
+    - `ACTIVE -> BLOCKED`
+    - `BLOCKED -> ACTIVE`
+    - `ACTIVE -> CANCELLED`
+    - `BLOCKED -> CANCELLED`
+
+    Invalid transitions throw `IllegalStateException` in the entity. The service must translate these into the application's `ConflictException`.
+14. **Expiration is not automatic yet.** `EXPIRED` is part of the status enum, but automatic expiration (scheduled job or computed on read) is deferred.
+15. **Entities and helpers are package-private.** Public types are limited to the module API: `SupportedCurrency`, DTOs and `CardService`. Entity, repository, mapper, status enum, implementation and controller remain internal.
 
 ## 4. Configuration
 
@@ -74,14 +91,17 @@ Generate each with `openssl rand -base64 32`.
 | Migration numbers | both | `V2` is taken by cards. Check `origin/vturlas-backend` ("Migrations for Users Tables") for number clashes before merging: Flyway fails on duplicate versions |
 | Add the two variables to `.env.example` and the Docker configuration | whoever owns Docker | Names only, no values |
 | Shared test configuration for `jwt.secret` and the card keys | auth/users developer | Tests should not depend on the environment, as the architecture README says |
-| Duplicate number on creation | cards developer | Catch the `UNIQUE` violation on the fingerprint and retry with a new number |
+| Duplicate number on creation | cards developer | The unique constraint on `pan_fingerprint` is the final guarantee. Retry must happen in a fresh transaction after a uniqueness violation; catching the exception and retrying in the same failed transaction is unsafe |
 | Rate limiting on card creation | cards developer | `bucket4j` is already a dependency |
 | Maximum number of cards per account | team decision | Not in the first version. Needs an atomic check (lock on the account) or it is subject to race conditions |
 | Automatic expiry (`EXPIRED`) | later | Scheduled job, or computed on read |
 
 ## 6. Next steps
 
-1. DTOs (`CardDto` and a creation request), `CardMapper`.
-2. `CardService` (public) and `CardServiceImpl`: create, list, details, block, unblock, cancel. Ownership checked through `AccountService`.
-3. `CardController` with REST endpoints, authenticated user taken from the security context (never from a request parameter).
-4. Integration tests: creation, duplicates, access denied on another user's card, concurrent creation.
+1. Add unit tests for `Card` status transitions, including invalid transitions and `updatedAt`.
+2. Implement secure CVV generation. The CVV must be a three-digit string (including possible leading zeroes), generated with `SecureRandom`, returned only once and never stored.
+3. Implement `CardServiceImpl`: create, list, details, block, unblock and cancel. Resolve the account through `AccountService.findByOwnerUserId(ownerUserId)` and use the returned account ID. Enforce ownership with `findByIdAndAccountId`.
+4. Implement safe duplicate-PAN retry handling, ensuring each failed persistence attempt is isolated in its own transaction.
+5. Add service tests: successful creation, missing account, invalid state transitions, ownership checks and duplicate handling.
+6. Implement `CardController`. The authenticated user ID must come from the security context, never from a request parameter.
+7. Add REST/integration tests and update this document as implementation progresses.
