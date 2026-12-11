@@ -4,8 +4,8 @@ Handover notes for the `cards` module. Goal: if one backend developer is blocked
 
 - **Branch:** `feat/virtual-cards`
 - **Author:** mcecchel
-- **Status:** WORK IN PROGRESS. Persistence, number generation, encryption, public DTOs, service interface, mapper and card status transitions are implemented and tested. Secure CVV generation, service implementation and REST controller are still TODO.
-- **Last updated:** 2026-12-10
+- **Status:** WORK IN PROGRESS. Persistence, number generation, encryption, secure CVV generation, public DTOs, service interface, mapper and card status transitions are implemented and tested. Service implementation and REST controller are still TODO.
+- **Last updated:** 2026-12-11
 
 See also [accounts.md](accounts.md): a card belongs to an account.
 
@@ -31,6 +31,7 @@ Paths are relative to `src/main/java/com/nextbank/nexbankbackend/` unless noted.
 | `cards/internal/CardRepository.java` | package-private | Spring Data JPA repository | done |
 | `cards/internal/CardMapper.java` | package-private | MapStruct entity-to-DTO mapper | done |
 | `cards/internal/CardNumberGenerator.java` | package-private | 16-digit number with Luhn check digit | done |
+| `cards/internal/CardSecurityCodeGenerator.java` | package-private | Secure three-digit CVV generation | done |
 | `cards/internal/CardCrypto.java` | package-private | AES-GCM encryption and HMAC fingerprint | done |
 | `cards/internal/CardServiceImpl.java` | package-private | Business logic implementation | TODO |
 | `cards/internal/CardController.java` | package-private | REST endpoints | TODO |
@@ -39,10 +40,11 @@ Paths are relative to `src/main/java/com/nextbank/nexbankbackend/` unless noted.
 Tests (under `src/test/java/com/nextbank/nexbankbackend/`):
 
 - `cards/internal/CardNumberGeneratorTest.java`: 6 unit tests.
+- `cards/internal/CardSecurityCodeGeneratorTest.java`: 2 unit tests.
 - `cards/internal/CardCryptoTest.java`: 8 unit tests.
 - `cards/internal/CardTest.java`: 8 unit tests for status transitions, invalid operations and initial values.
 
-The complete Maven test suite passes, including the new card status transition tests.
+The complete Maven test suite passes.
 
 ## 3. Technical decisions
 
@@ -53,7 +55,7 @@ The complete Maven test suite passes, including the new card status transition t
 5. **The full number is never stored in clear.** It is encrypted with AES-256-GCM (`pan_encrypted`): a random 12-byte IV per call, stored in front of the ciphertext, Base64 encoded. GCM also detects tampering.
 6. **Uniqueness without the clear number.** `pan_fingerprint` is an HMAC-SHA-256 of the number (64 hex characters) with a separate secret key, protected by a `UNIQUE` constraint. The constraint is the real guarantee against duplicates under concurrency, not a Java check.
 7. **Two separate secret keys.** One for encryption, one for the HMAC. If one leaks, the other still holds.
-8. **The CVV is never stored.** It must be generated at creation and returned once only. It must never be logged or persisted.
+8. **The CVV is never stored.** It is generated with `SecureRandom` as a three-digit string, with leading zeroes preserved (for example, `007`). It must be returned only when the card is created, never logged or persisted.
 9. **Logical deletion.** A cancelled card moves to `CANCELLED` and stays in the database, so transaction history remains valid.
 10. **Ownership is enforced in the query.** Services must look a card up with `findByIdAndAccountId`, never by ID alone. If the card is not the caller's, the result is empty and the API answers 404.
 11. **Optimistic locking.** `@Version` on the entity.
@@ -66,7 +68,7 @@ The complete Maven test suite passes, including the new card status transition t
 
     Invalid transitions throw `IllegalStateException` in the entity. The service must translate these into the application's `ConflictException`.
 14. **Expiration is not automatic yet.** `EXPIRED` is part of the status enum, but automatic expiration (scheduled job or computed on read) is deferred.
-15. **Entities and helpers are package-private.** Public types are limited to the module API: `SupportedCurrency`, DTOs and `CardService`. Entity, repository, mapper, status enum, implementation and controller remain internal.
+15. **Entities and helpers are package-private.** Public types are limited to the module API: `SupportedCurrency`, DTOs and `CardService`. Entity, repository, mapper, status enum, generators, implementation and controller remain internal.
 
 ## 4. Configuration
 
@@ -98,10 +100,8 @@ Generate each with `openssl rand -base64 32`.
 
 ## 6. Next steps
 
-1. Implement secure CVV generation with `SecureRandom`. The CVV must be a three-digit string (including possible leading zeroes), returned only once and never stored.
-2. Add unit tests for `CardSecurityCodeGenerator`.
-3. Implement `CardServiceImpl`: create, list, details, block, unblock and cancel. Resolve the account through `AccountService.findByOwnerUserId(ownerUserId)` and use the returned account ID. Enforce ownership with `findByIdAndAccountId`.
-4. Implement safe duplicate-PAN retry handling, ensuring each failed persistence attempt is isolated in its own transaction.
-5. Add service tests: successful creation, missing account, invalid state transitions, ownership checks and duplicate handling.
-6. Implement `CardController`. The authenticated user ID must come from the security context, never from a request parameter.
-7. Add REST/integration tests and update this document as implementation progresses.
+1. Implement `CardServiceImpl`: create, list, details, block, unblock and cancel. Resolve the account through `AccountService.findByOwnerUserId(ownerUserId)` and use the returned account ID. Enforce ownership with `findByIdAndAccountId`.
+2. Implement safe duplicate-PAN retry handling, ensuring each failed persistence attempt is isolated in its own transaction.
+3. Add service tests: successful creation, missing account, invalid state transitions, ownership checks and duplicate handling.
+4. Implement `CardController`. The authenticated user ID must come from the security context, never from a request parameter.
+5. Add REST/integration tests and update this document as implementation progresses.
