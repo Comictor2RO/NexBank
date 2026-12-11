@@ -13,11 +13,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.time.Clock;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -38,117 +38,115 @@ class CardServiceImpl implements CardService {
 
 	@Override
 	public CardCreatedDto createCard(UUID ownerUserId, CreateCardRequest request) {
+		AccountDto account = getActiveAccount(ownerUserId);
+		YearMonth expiration = calculateExpirationDate();
 
-		AccountDto account = accountService.findByOwnerUserId(ownerUserId)
-				.orElseThrow(() ->
-						new NotFoundException("Account not found"));
+		return createCardWithRetry(account, request, expiration);
+	}
 
-		// AccountStatus è interno al modulo accounts: qui il servizio usa il DTO pubblico.
+	private AccountDto getActiveAccount(UUID ownerUserId) {
+		AccountDto account = getAccount(ownerUserId);
+
+		// AccountStatus è interno al modulo accounts: qui il servizio usa il DTO pubblico
 		if (!"ACTIVE".equals(account.status())) {
-			throw new ConflictException(
-					"Cards can only be created for active accounts");
+			throw new ConflictException("Cards can only be created for active accounts");
 		}
 
-		YearMonth expiration = YearMonth.now(CLOCK)
-				.plusYears(EXPIRATION_YEARS);
+		return account;
+	}
 
-		for (int attempt = 1; attempt <= MAX_PAN_ATTEMPTS; attempt++) {
+	private YearMonth calculateExpirationDate() {
+		return YearMonth.now(CLOCK).plusYears(EXPIRATION_YEARS);
+	}
 
+	private CardCreatedDto createCardWithRetry(
+			AccountDto account,
+			CreateCardRequest request,
+			YearMonth expiration) {
+		for (int attempt = 0; attempt < MAX_PAN_ATTEMPTS; attempt++) {
 			String cardNumber = cardNumberGenerator.generate();
 			String cvv = cardSecurityCodeGenerator.generate();
-
-			String fingerprint = cardCrypto.fingerprint(cardNumber);
-			String encryptedPan = cardCrypto.encrypt(cardNumber);
-
-			Card card = new Card(
-					account.id(),
-					request.currency(),
-					encryptedPan,
-					fingerprint,
-					cardNumber.substring(12),
-					(short) expiration.getMonthValue(),
-					(short) expiration.getYear(),
-					request.cardholderName(),
-					request.nickname()
-			);
+			Card card = buildCard(account, request, expiration, cardNumber);
 
 			try {
 				CardDto savedCard = cardPersistenceService.persist(card);
-
-				return new CardCreatedDto(
-						savedCard,
-						cardNumber,
-						cvv
-				);
-
+				return new CardCreatedDto(savedCard, cardNumber, cvv);
 			} catch (DataIntegrityViolationException exception) {
-
-				// Si riprova solo per collisioni del fingerprint; gli altri errori vanno propagati.
+				// Si riprova solo per collisioni del fingerprint; gli altri errori vanno propagati
 				if (!CardPersistenceService.isPanFingerprintCollision(exception)) {
 					throw exception;
-				}
-
-				if (attempt == MAX_PAN_ATTEMPTS) {
-					throw new ConflictException(
-							"Unable to generate a unique card number");
 				}
 			}
 		}
 
-		throw new ConflictException(
-				"Unable to generate a unique card number");
+		throw new ConflictException("Unable to generate a unique card number");
+	}
+
+	private Card buildCard(
+			AccountDto account,
+			CreateCardRequest request,
+			YearMonth expiration,
+			String cardNumber) {
+		String fingerprint = cardCrypto.fingerprint(cardNumber);
+		String encryptedPan = cardCrypto.encrypt(cardNumber);
+
+		return new Card(
+				account.id(),
+				request.currency(),
+				encryptedPan,
+				fingerprint,
+				cardNumber.substring(12),
+				(short) expiration.getMonthValue(),
+				(short) expiration.getYear(),
+				request.cardholderName(),
+				request.nickname()
+		);
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<CardDto> listCards(UUID ownerUserId) {
-
 		UUID accountId = getAccountId(ownerUserId);
 
-		return cardRepository
-				.findAllByAccountIdOrderByCreatedAtDesc(accountId)
-				.stream()
+		List<Card> cards = cardRepository.findAllByAccountIdOrderByCreatedAtDesc(accountId);
+		List<CardDto> cardDtos = cards.stream()
 				.map(cardMapper::toDto)
 				.toList();
+
+		return cardDtos;
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public CardDto getCard(UUID ownerUserId, UUID cardId) {
-
-		UUID accountId = getAccountId(ownerUserId);
-
-		Card card = getOwnedCard(cardId, accountId);
-
+		Card card = getOwnedCard(ownerUserId, cardId);
 		return cardMapper.toDto(card);
 	}
 
 	@Override
 	public CardDto blockCard(UUID ownerUserId, UUID cardId) {
-		return changeStatus(ownerUserId, cardId, Card::block);
+		return changeStatus(ownerUserId, cardId, CardStatus.BLOCKED);
 	}
 
 	@Override
 	public CardDto unblockCard(UUID ownerUserId, UUID cardId) {
-		return changeStatus(ownerUserId, cardId, Card::unblock);
+		return changeStatus(ownerUserId, cardId, CardStatus.ACTIVE);
 	}
 
 	@Override
 	public CardDto cancelCard(UUID ownerUserId, UUID cardId) {
-		return changeStatus(ownerUserId, cardId, Card::cancel);
+		return changeStatus(ownerUserId, cardId, CardStatus.CANCELLED);
 	}
 
-	private CardDto changeStatus(
-			UUID ownerUserId,
-			UUID cardId,
-			Consumer<Card> transition) {
-
-		UUID accountId = getAccountId(ownerUserId);
-
-		Card card = getOwnedCard(cardId, accountId);
+	private CardDto changeStatus(UUID ownerUserId, UUID cardId, CardStatus newStatus) {
+		Card card = getOwnedCard(ownerUserId, cardId);
 
 		try {
-			transition.accept(card);
+			switch (newStatus) {
+				case ACTIVE -> card.unblock();
+				case BLOCKED -> card.block();
+				case CANCELLED -> card.cancel();
+			}
 		} catch (IllegalStateException exception) {
 			throw new ConflictException(exception.getMessage());
 		}
@@ -157,17 +155,18 @@ class CardServiceImpl implements CardService {
 	}
 
 	private UUID getAccountId(UUID ownerUserId) {
-
-		return accountService.findByOwnerUserId(ownerUserId)
-				.map(AccountDto::id)
-				.orElseThrow(() ->
-						new NotFoundException("Account not found"));
+		return getAccount(ownerUserId).id();
 	}
 
-	private Card getOwnedCard(UUID cardId, UUID accountId) {
+	private AccountDto getAccount(UUID ownerUserId) {
+		return accountService.findByOwnerUserId(ownerUserId)
+				.orElseThrow(() -> new NotFoundException("Account not found"));
+	}
+
+	private Card getOwnedCard(UUID ownerUserId, UUID cardId) {
+		UUID accountId = getAccountId(ownerUserId);
 
 		return cardRepository.findByIdAndAccountId(cardId, accountId)
-				.orElseThrow(() ->
-						new NotFoundException("Card not found"));
+				.orElseThrow(() -> new NotFoundException("Card not found"));
 	}
 }
