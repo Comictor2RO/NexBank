@@ -2,6 +2,8 @@ package com.nextbank.nexbankbackend.cards.internal;
 
 import com.nextbank.nexbankbackend.cards.CardDto;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class CardPersistenceService {
 
+	private static final String PAN_FINGERPRINT_CONSTRAINT = "cards_pan_fingerprint_key";
 	private final CardRepository cardRepository;
 	private final CardMapper cardMapper;
 
@@ -22,5 +25,19 @@ class CardPersistenceService {
 		// al chiamante di intercettare eventuali violazioni dei vincoli UNIQUE
 		Card savedCard = cardRepository.saveAndFlush(card);
 		return (cardMapper.toDto(savedCard));
+	}
+	 // Verifica se l'errore di integrità è causato esclusivamente dalla collisione del PAN fingerprint
+	static boolean isPanFingerprintCollision(
+			DataIntegrityViolationException exception) {
+
+		Throwable cause = exception;
+
+		while (cause != null) {
+			if (cause instanceof ConstraintViolationException violation) {
+				return (PAN_FINGERPRINT_CONSTRAINT.equals(violation.getConstraintName()));
+			}
+			cause = cause.getCause();
+		}
+		return (false);
 	}
 }
