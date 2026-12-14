@@ -1,6 +1,7 @@
 package com.nextbank.nexbankbackend;
 
 import com.nextbank.nexbankbackend.shared.error.ConflictException;
+import com.nextbank.nexbankbackend.shared.error.NotFoundException;
 import com.nextbank.nexbankbackend.shared.error.UnauthorizedException;
 import com.nextbank.nexbankbackend.shared.error.ValidationException;
 import com.nextbank.nexbankbackend.users.UserDto;
@@ -12,6 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.lang.reflect.RecordComponent;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
@@ -309,5 +311,232 @@ class UserServiceIntegrationTest {
 		assertFalse(userService.existsByEmail("  "));
 		assertFalse(userService.existsByUsername(null));
 		assertFalse(userService.existsByUsername("  "));
+	}
+
+	// ---- updateUser -----------------------------------------------------------------------------------------
+
+	@Test
+	void updateUser_updatesTheProfileFields() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		UserDto updated = userService.updateUser(created.id(), "new_" + s, "Jane", "Smith", "+40712345678",
+				LocalDate.of(1990, 5, 17));
+
+		assertEquals("new_" + s, updated.username());
+		assertEquals("Jane", updated.firstName());
+		assertEquals("Smith", updated.lastName());
+		assertEquals("+40712345678", updated.phone());
+		assertEquals(LocalDate.of(1990, 5, 17), updated.dateOfBirth());
+		// the change must be persisted, not only returned
+		assertEquals("new_" + s, userService.findById(created.id()).orElseThrow().username());
+	}
+
+	@Test
+	void updateUser_leavesFieldsUntouchedWhenTheyAreNull() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		UserDto updated = userService.updateUser(created.id(), null, "Jane", null, null, null);
+
+		assertEquals("Jane", updated.firstName());
+		assertEquals(created.username(), updated.username());
+		assertEquals(created.lastName(), updated.lastName());
+		assertEquals(created.email(), updated.email());
+	}
+
+	@Test
+	void updateUser_normalizesTheUsername() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		UserDto updated = userService.updateUser(created.id(), "  Renamed_" + s + " ", null, null, null, null);
+
+		assertEquals("renamed_" + s, updated.username());
+	}
+
+	@Test
+	void updateUser_allowsKeepingTheCurrentUsername() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		// sending the user's own username again must not count as a conflict, even in a different case
+		UserDto updated = userService.updateUser(created.id(), usernameOf(s).toUpperCase(), "Jane", null, null, null);
+
+		assertEquals(usernameOf(s), updated.username());
+		assertEquals("Jane", updated.firstName());
+	}
+
+	@Test
+	void updateUser_rejectsAUsernameTakenByAnotherUser() {
+		String first = suffix();
+		String second = suffix();
+		newUser(first);
+		UserDto other = newUser(second);
+
+		assertThrows(ConflictException.class,
+				() -> userService.updateUser(other.id(), usernameOf(first), null, null, null, null));
+	}
+
+	@Test
+	void updateUser_rejectsABlankUsername() {
+		UserDto created = newUser(suffix());
+
+		assertThrows(ValidationException.class,
+				() -> userService.updateUser(created.id(), "   ", null, null, null, null));
+	}
+
+	@Test
+	void updateUser_failsForAnUnknownUser() {
+		assertThrows(NotFoundException.class,
+				() -> userService.updateUser(UUID.randomUUID(), null, "Jane", null, null, null));
+	}
+
+	@Test
+	void updateUser_doesNotChangeTheEmailOrThePassword() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		userService.updateUser(created.id(), null, "Jane", "Smith", null, null);
+
+		// the user can still log in with the original credentials
+		assertEquals(emailOf(s), userService.authenticate(emailOf(s), PASSWORD).email());
+	}
+
+	// ---- deleteUser -----------------------------------------------------------------------------------------
+
+	@Test
+	void deleteUser_marksTheUserDeletedAndAnonymizesThePersonalData() {
+		String s = suffix();
+		UserDto created = newUser(s);
+		userService.updateUser(created.id(), null, null, null, "+40712345678", LocalDate.of(1990, 5, 17));
+
+		userService.deleteUser(created.id(), PASSWORD);
+
+		UserDto deleted = userService.findById(created.id()).orElseThrow();   // soft delete: the row is still there
+		assertEquals("DELETED", deleted.status());
+		assertTrue(deleted.email().startsWith("deleted_"));
+		assertTrue(deleted.email().endsWith("@deleted.invalid"));
+		assertTrue(deleted.username().startsWith("deleted_"));
+		assertEquals("Deleted", deleted.firstName());
+		assertEquals("User", deleted.lastName());
+		assertNull(deleted.phone());
+		assertNull(deleted.dateOfBirth());
+		assertNull(deleted.avatarUrl());
+		assertFalse(deleted.twoFactorEnabled());
+	}
+
+	@Test
+	void deleteUser_freesTheEmailAndTheUsernameForANewRegistration() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		userService.deleteUser(created.id(), PASSWORD);
+
+		// the anonymized values must respect the CHECK constraints, and the originals must be free again
+		assertFalse(userService.existsByEmail(emailOf(s)));
+		assertFalse(userService.existsByUsername(usernameOf(s)));
+		UserDto again = newUser(s);
+		assertNotNull(again.id());
+	}
+
+	@Test
+	void deleteUser_preventsTheDeletedUserFromLoggingIn() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		userService.deleteUser(created.id(), PASSWORD);
+
+		assertThrows(UnauthorizedException.class, () -> userService.authenticate(emailOf(s), PASSWORD));
+	}
+
+	@Test
+	void deleteUser_rejectsAWrongPasswordAndKeepsTheUser() {
+		UserDto created = newUser(suffix());
+
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), "wrong-password"));
+
+		assertEquals("ACTIVE", userService.findById(created.id()).orElseThrow().status());
+	}
+
+	@Test
+	void deleteUser_rejectsAMissingOrBlankPassword() {
+		UserDto created = newUser(suffix());
+
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), null));
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), "  "));
+		assertEquals("ACTIVE", userService.findById(created.id()).orElseThrow().status());
+	}
+
+	@Test
+	void deleteUser_countsWrongPasswordsTowardsTheAccountLock() {
+		String s = suffix();
+		UserDto created = newUser(s);
+
+		for (int i = 0; i < 5; i++) {
+			assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), "wrong-password"));
+		}
+
+		// five failures lock the account, so even the correct password no longer logs in
+		assertThrows(UnauthorizedException.class, () -> userService.authenticate(emailOf(s), PASSWORD));
+	}
+
+	@Test
+	void deleteUser_isRefusedWhileTheAccountIsLocked() {
+		UserDto created = newUser(suffix());
+		for (int i = 0; i < 5; i++) {
+			assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), "wrong-password"));
+		}
+
+		// a locked account must not accept the correct password on this endpoint either
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), PASSWORD));
+		assertEquals("ACTIVE", userService.findById(created.id()).orElseThrow().status());
+	}
+
+	@Test
+	void deleteUser_failsForAnUnknownUser() {
+		assertThrows(NotFoundException.class, () -> userService.deleteUser(UUID.randomUUID(), PASSWORD));
+	}
+
+	// ---- accounts that are not active -------------------------------------------------------------------------
+
+	@Test
+	void updateUser_isRefusedForADeletedUser() {
+		UserDto created = newUser(suffix());
+		userService.deleteUser(created.id(), PASSWORD);
+
+		// a token issued before the deletion must not be able to rewrite the anonymized data
+		assertThrows(UnauthorizedException.class,
+				() -> userService.updateUser(created.id(), null, "Jane", null, null, null));
+		assertEquals("Deleted", userService.findById(created.id()).orElseThrow().firstName());
+	}
+
+	@Test
+	void updateUser_isRefusedForASuspendedUser() {
+		String s = suffix();
+		UserDto created = newUser(s);
+		jdbcTemplate.update("UPDATE users SET status = 'SUSPENDED' WHERE email = ?", emailOf(s));
+
+		assertThrows(UnauthorizedException.class,
+				() -> userService.updateUser(created.id(), null, "Jane", null, null, null));
+		assertEquals("John", userService.findById(created.id()).orElseThrow().firstName());
+	}
+
+	@Test
+	void deleteUser_isRefusedForAnAlreadyDeletedUser() {
+		UserDto created = newUser(suffix());
+		userService.deleteUser(created.id(), PASSWORD);
+
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), PASSWORD));
+	}
+
+	@Test
+	void deleteUser_isRefusedForASuspendedUser() {
+		String s = suffix();
+		UserDto created = newUser(s);
+		jdbcTemplate.update("UPDATE users SET status = 'SUSPENDED' WHERE email = ?", emailOf(s));
+
+		assertThrows(UnauthorizedException.class, () -> userService.deleteUser(created.id(), PASSWORD));
+		assertEquals("SUSPENDED", userService.findById(created.id()).orElseThrow().status());
 	}
 }

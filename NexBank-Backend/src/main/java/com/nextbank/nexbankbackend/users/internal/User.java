@@ -89,4 +89,36 @@ public class User {
         return lockedUntil != null && lockedUntil.isAfter(Instant.now());
     }
 
+    public void updateProfile(String username, String firstName, String lastName, String phone, LocalDate dateOfBirth){
+        if(username != null && !username.isBlank()){
+            this.username = username.trim().toLowerCase();
+        }
+        if(firstName != null && !firstName.isBlank()){
+            this.firstName = firstName;
+        }
+        if(lastName != null && !lastName.isBlank()){
+            this.lastName = lastName;
+        }
+        if(phone != null && !phone.isBlank()){
+            this.phone = phone;
+        }
+        if(dateOfBirth != null){
+            this.dateOfBirth = dateOfBirth;
+        }
+
+        updatedAt = Instant.now();
+    }
+
+    public void markDeleted(){
+        userStatus = UserStatus.DELETED;
+        email = "deleted_" + id + "@deleted.invalid";
+        username = "deleted_" + id.toString().replace("-", "").substring(0, 22);
+        firstName = "Deleted";
+        lastName = "User";
+        phone = null;
+        dateOfBirth = null;
+        avatarUrl = null;
+        twoFactorEnabled = false;
+        updatedAt = Instant.now();
+    }
 }

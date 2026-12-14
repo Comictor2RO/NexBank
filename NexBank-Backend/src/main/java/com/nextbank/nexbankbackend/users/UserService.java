@@ -9,7 +9,7 @@ public interface UserService {
     boolean existsByEmail(String email);
     boolean existsByUsername(String username);
     UserDto updateUser(UUID id, String username, String firstName, String lastName, String phone, LocalDate dateOfBirth);
-    void deleteUser(UUID id);
+    void deleteUser(UUID id, String rawPassword);
     Optional<UserDto> findById(UUID id);
     UserDto authenticate(String email, String rawPassword);
 }

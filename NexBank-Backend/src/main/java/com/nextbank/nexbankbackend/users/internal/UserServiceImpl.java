@@ -5,6 +5,7 @@ import com.nextbank.nexbankbackend.users.UserService;
 import com.nextbank.nexbankbackend.shared.error.ValidationException;
 import com.nextbank.nexbankbackend.shared.error.ConflictException;
 import com.nextbank.nexbankbackend.shared.error.UnauthorizedException;
+import com.nextbank.nexbankbackend.shared.error.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -76,12 +77,56 @@ public class UserServiceImpl implements UserService  {
 
     @Override
     public UserDto updateUser(UUID id, String username, String firstName, String lastName, String phone, LocalDate dateOfBirth) {
+        User user = userRepository.findById(id).orElseThrow(() -> new NotFoundException("User not found"));
 
+        if(user.getUserStatus() != UserStatus.ACTIVE)
+            throw new UnauthorizedException("Invalid credentials");
+
+        if(username != null){
+            username = username.toLowerCase().trim();
+            if(!username.isBlank())
+            {
+                if(!username.equals(user.getUsername()))
+                    if(userRepository.existsByUsername(username))
+                        throw new ConflictException("Username already exists");
+            }
+            else
+                throw new ValidationException("Username cannot be empty");
+        }
+
+        try{
+            user.updateProfile(username, firstName, lastName, phone, dateOfBirth);
+            userRepository.saveAndFlush(user);
+        }
+        catch(DataIntegrityViolationException e){
+            throw new ConflictException("Error updating user");
+        }
+        return userMapper.toDto(user);
     }
 
     @Override
-    public void deleteUser(UUID id) {
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public void deleteUser(UUID id, String rawPassword) {
+        if(rawPassword == null || rawPassword.isBlank())
+            throw new UnauthorizedException("Invalid credentials");
 
+        User user = userRepository.findById(id).orElseThrow(() -> new NotFoundException("User not found"));
+
+        if(user.getUserStatus() != UserStatus.ACTIVE)
+            throw new UnauthorizedException("Invalid credentials");
+
+        if (user.isLocked()) {
+            throw new UnauthorizedException("Invalid credentials");
+        }
+
+        if(!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            user.registerFailedLogin();
+            userRepository.saveAndFlush(user);
+            throw new UnauthorizedException("Invalid credentials");
+        }
+
+        user.markDeleted();
+        userRepository.saveAndFlush(user);
     }
 
     @Override

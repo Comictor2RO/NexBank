@@ -10,4 +10,6 @@ interface UserMapper {
     @Mapping(source = "userRole", target = "role")
     @Mapping(source = "userStatus", target = "status")
     UserDto toDto(User user);
+
+    User toEntity(UserDto user);
 }
