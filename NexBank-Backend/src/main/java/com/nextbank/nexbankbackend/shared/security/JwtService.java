@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Creates and validates JWTs. Access tokens are short-lived and authenticate API calls;
- * refresh tokens are longer-lived and may only be used to obtain a new access token.
+ * Crea e convalida i JWT. I token di accesso hanno breve durata e autenticano le chiamate API;
+ * i token di rinnovo durano più a lungo e possono essere usati solo per ottenere un nuovo token di accesso.
  */
 @Service
 public class JwtService {
@@ -35,7 +35,7 @@ public class JwtService {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-ttl:PT15M}") Duration accessTtl,
             @Value("${jwt.refresh-ttl:P7D}") Duration refreshTtl) {
-        // hmacShaKeyFor rejects secrets shorter than 32 bytes, so the app fails fast on a weak secret.
+        // hmacShaKeyFor rifiuta segreti più corti di 32 byte, così l'applicazione si arresta subito se il segreto è debole.
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
@@ -49,12 +49,12 @@ public class JwtService {
         return build(userId, List.of(), TYPE_REFRESH, refreshTtl);
     }
 
-    /** Returns the claims of a valid, non-expired access token; empty for anything else. */
+    /** Restituisce le informazioni (claims) di un token di accesso valido e non scaduto; altrimenti restituisce un valore vuoto. */
     public Optional<Claims> parseAccessToken(String token) {
         return parse(token, TYPE_ACCESS);
     }
 
-    /** Returns the claims of a valid, non-expired refresh token; empty for anything else. */
+    /** Restituisce le informazioni (claims) di un token di rinnovo valido e non scaduto; altrimenti restituisce un valore vuoto. */
     public Optional<Claims> parseRefreshToken(String token) {
         return parse(token, TYPE_REFRESH);
     }

@@ -3,18 +3,18 @@ package com.nextbank.nexbankbackend.accounts;
 import java.util.Optional;
 import java.util.UUID;
 
-// Public API of the accounts module. Other modules must use this
-// interface and never touch accounts.internal
+// API pubblica del modulo accounts. Gli altri moduli devono usare questa
+// interfaccia e non accedere mai a accounts.internal.
 public interface AccountService {
 
 	/**
-	 * Creates the account of a user. Called once, at registration.
+	 * Crea il conto di un utente. Viene chiamato una volta, durante la registrazione.
 	 *
 	 * @throws com.nextbank.nexbankbackend.shared.error.ConflictException
-	 *         if the user already has an account
+	 *         se l'utente ha già un conto.
 	 */
 	AccountDto createAccountFor(UUID ownerUserId);
 
-	/** Returns the account of a user, or empty if the user has none. */
+	/** Restituisce il conto dell'utente oppure un valore vuoto se non ne ha uno. */
 	Optional<AccountDto> findByOwnerUserId(UUID ownerUserId);
 }

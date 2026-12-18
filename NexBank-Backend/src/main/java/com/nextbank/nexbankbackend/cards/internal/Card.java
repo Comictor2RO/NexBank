@@ -11,8 +11,8 @@ import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -70,9 +70,19 @@ class Card {
 	@Version
 	private Long version;
 
+	private transient Clock clock = Clock.systemUTC();
+
 	Card(UUID accountId, SupportedCurrency currency, String panEncrypted, String panFingerprint,
 		 String lastFour, short expirationMonth, short expirationYear,
 		 String cardholderName, String nickname) {
+		this(accountId, currency, panEncrypted, panFingerprint, lastFour, expirationMonth, expirationYear,
+				cardholderName, nickname, Clock.systemUTC());
+	}
+
+	Card(UUID accountId, SupportedCurrency currency, String panEncrypted, String panFingerprint,
+		 String lastFour, short expirationMonth, short expirationYear,
+		 String cardholderName, String nickname, Clock clock) {
+		this.clock = clock;
 		this.id = UUID.randomUUID();
 		this.accountId = accountId;
 		this.currency = currency;
@@ -85,7 +95,31 @@ class Card {
 		this.cardholderName = cardholderName;
 		this.nickname = nickname;
 		this.status = CardStatus.ACTIVE;
-		this.createdAt = Instant.now();
+		this.createdAt = clock.instant();
 		this.updatedAt = this.createdAt;
+	}
+
+	void block() {
+		if (status != CardStatus.ACTIVE) {
+			throw new IllegalStateException("Only active cards can be blocked");
+		}
+		status = CardStatus.BLOCKED;
+		updatedAt = clock.instant();
+	}
+
+	void unblock() {
+		if (status != CardStatus.BLOCKED) {
+			throw new IllegalStateException("Only blocked cards can be unblocked");
+		}
+		status = CardStatus.ACTIVE;
+		updatedAt = clock.instant();
+	}
+
+	void cancel() {
+		if (status != CardStatus.ACTIVE && status != CardStatus.BLOCKED) {
+			throw new IllegalStateException("Only active or blocked cards can be cancelled");
+		}
+		status = CardStatus.CANCELLED;
+		updatedAt = clock.instant();
 	}
 }

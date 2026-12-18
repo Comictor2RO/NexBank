@@ -17,7 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "jwt.secret=test-secret-at-least-32-bytes-long-0123456789")
+@SpringBootTest(properties = {
+		"jwt.secret=test-secret-at-least-32-bytes-long-0123456789",
+		"cards.encryption-key=${CARDS_ENCRYPTION_KEY}",
+		"cards.hmac-key=${CARDS_HMAC_KEY}"
+})
 class AccountServiceIntegrationTest {
 
 	@Autowired

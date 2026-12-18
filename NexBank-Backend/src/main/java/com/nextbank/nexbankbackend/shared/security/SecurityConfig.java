@@ -28,7 +28,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService) throws Exception {
         http
-                // CSRF targets cookie-based sessions; we authenticate with a Bearer header instead.
+                // La protezione CSRF riguarda le sessioni basate su cookie; qui si usa invece l'autenticazione tramite intestazione Bearer.
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -37,7 +37,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-                        // must stay last: everything not listed above requires a valid token
+                        // Deve restare per ultima: tutto ciò che non è elencato sopra richiede un token valido.
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
