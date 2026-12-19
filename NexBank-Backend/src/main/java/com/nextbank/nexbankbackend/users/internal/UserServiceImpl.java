@@ -23,6 +23,7 @@ class UserServiceImpl implements UserService  {
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final UserPrivacySettingsRepository userPrivacySettingsRepository;
 
     @Override
     public UserDto createUser(String email, String rawPassword, String username, String firstName, String lastName){
@@ -52,6 +53,9 @@ class UserServiceImpl implements UserService  {
         } catch (DataIntegrityViolationException e){
             throw new ConflictException("Email or Username already exists");
         }
+
+
+        userPrivacySettingsRepository.save(new UserPrivacySettings(user.getId()));
         return userMapper.toDto(user);
     }
 
