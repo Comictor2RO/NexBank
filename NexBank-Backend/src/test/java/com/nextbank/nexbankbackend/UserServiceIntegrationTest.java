@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = "jwt.secret=test-secret-at-least-32-bytes-long-0123456789")
+@SpringBootTest
 class UserServiceIntegrationTest {
 
 	private static final String PASSWORD = "Str0ng-Passw0rd!";
